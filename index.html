@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>天氣報告系統 (溫濕度與降雨預測版)</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            font-family: "Microsoft JhengHei", "PingFang HK", sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #unlock-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #001f3f; 
+            color: #FFFFFF;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        #unlock-screen h1 { font-size: 5vw; margin-bottom: 20px; }
+        #unlock-screen p { font-size: 3vw; color: #FFD700; }
+
+        #header {
+            color: #FFFFFF;
+            font-size: 3.5vw;
+            margin-bottom: 5vh;
+            height: 10vh;
+            display: flex;
+            align-items: center;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .gaze-btn {
+            position: relative;
+            width: 50vw;
+            height: 50vh;
+            background-color: #0000FF; 
+            border: 20px solid #FFFF00; 
+            border-radius: 50px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-sizing: border-box;
+            overflow: hidden;
+            transition: all 0.3s ease; 
+        }
+
+        .gaze-btn:hover, .gaze-btn.active-click {
+            border-color: #FFFFFF; 
+            box-shadow: 0 0 60px rgba(255, 255, 0, 0.8); 
+            background-color: #0000CD; 
+        }
+
+        .btn-text {
+            color: #FFFF00; 
+            font-size: 10vw;
+            font-weight: bold;
+            text-align: center;
+            z-index: 10;
+            line-height: 1.2;
+            transition: color 0.3s;
+        }
+
+        .fill-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%;
+            background-color: rgba(255, 0, 0, 0.6); 
+            z-index: 1;
+        }
+
+        .fill-bar.active {
+            height: 100%;
+            transition: height 2000ms linear;
+        }
+
+        #weather-icon {
+            display: none; 
+            position: absolute;
+            top: 10%;
+            left: 10%;
+            width: 80%;
+            height: 80%;
+            z-index: 20; 
+            border-radius: 30px;
+            object-fit: contain; 
+        }
+
+        .gaze-btn.show-icon #weather-icon { display: block; }
+        .gaze-btn.show-icon .btn-text { visibility: hidden; }
+        .gaze-btn.show-icon .fill-bar { opacity: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="unlock-screen">
+        <h1>老師請點擊螢幕<br>或 拍打 AAC 開關 (Enter)</h1>
+        <p>(啟動語音及音效權限)</p>
+    </div>
+
+    <div id="header">請注視按鈕 2 秒<br>或 拍打開關</div>
+
+    <div class="gaze-btn" id="btn-weather">
+        <div class="fill-bar" id="fill-weather"></div>
+        <div class="btn-text" id="text-weather">報告<br>天氣</div>
+        <img id="weather-icon" src="" alt="天氣狀況圖標">
+    </div>
+
+    <script>
+        const btnWeather = document.getElementById('btn-weather');
+        const fillWeather = document.getElementById('fill-weather');
+        const header = document.getElementById('header');
+        const weatherIcon = document.getElementById('weather-icon');
+        const unlockScreen = document.getElementById('unlock-screen');
+
+        const DWELL_TIME = 2000;
+        let dwellTimer = null;
+        let isSpeaking = false;
+        let isUnlocked = false; 
+        let defaultIconUrl = 'https://www.weather.gov.hk/images/wxicon/pic60.png';
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function unlockAudioAndVoice() {
+            if (isUnlocked) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const unlockUtterance = new SpeechSynthesisUtterance('');
+            window.speechSynthesis.speak(unlockUtterance);
+            unlockScreen.style.display = 'none';
+            isUnlocked = true;
+        }
+
+        unlockScreen.addEventListener('click', unlockAudioAndVoice);
+
+        function playDingSound() {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        }
+
+        async function fetchWeather() {
+            try {
+                // 1. 抓取即時氣溫與濕度 (rhrread)
+                const responseCurrent = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
+                const dataCurrent = await responseCurrent.json();
+                const temp = dataCurrent.temperature.data[0].value;
+                const humid = dataCurrent.humidity.data[0].value;
+                const iconIndex = dataCurrent.icon[0]; 
+                
+                // 2. 抓取本港地區天氣預報 (flw)，用來判斷會不會下雨
+                const responseForecast = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=tc');
+                const dataForecast = await responseForecast.json();
+                const forecastText = dataForecast.forecastDesc; // 預報文字
+                
+                // 3. 判斷是否有雨，並加上生活提示
+                let rainHint = "";
+                if (forecastText.includes("雨")) {
+                    rainHint = "預測會有雨，出門記得帶把遮啊！";
+                } else {
+                    rainHint = "預測今日大致無雨。";
+                }
+
+                // 4. 組合成最終的語音句子
+                const textText = `今日香港，目前氣溫大約 ${temp} 度，相對濕度百分之 ${humid}。${rainHint}`;
+                const iconUrl = `https://www.weather.gov.hk/images/wxicon/pic${iconIndex}.png`;
+
+                return { text: textText, icon: iconUrl };
+            } catch (error) {
+                console.error("API 錯誤", error);
+                return { text: "無法取得天文台資料，請檢查網絡。", icon: defaultIconUrl };
+            }
+        }
+
+        function speak(text, iconUrl) {
+            window.speechSynthesis.cancel(); 
+            isSpeaking = true;
+            header.innerHTML = "正在報告..."; 
+
+            weatherIcon.src = iconUrl;
+            btnWeather.classList.add('show-icon'); 
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'zh-HK';
+            utterance.rate = 0.8; 
+            utterance.pitch = 1.0;
+
+            utterance.onend = function() {
+                isSpeaking = false;
+                btnWeather.classList.remove('show-icon');
+                btnWeather.classList.remove('active-click'); 
+                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關";
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        async function triggerReportAction() {
+            if (isSpeaking) return; 
+            isSpeaking = true; 
+
+            fillWeather.classList.remove('active');
+            header.innerHTML = "讀取資料中...";
+            playDingSound();
+            
+            const { text, icon } = await fetchWeather();
+            
+            setTimeout(() => {
+                speak(text, icon);
+            }, 500);
+        }
+
+        btnWeather.addEventListener('mouseenter', () => {
+            if (isSpeaking) return;
+            header.innerHTML = "鎖定中...";
+            fillWeather.classList.add('active');
+
+            dwellTimer = setTimeout(() => {
+                triggerReportAction();
+            }, DWELL_TIME);
+        });
+
+        btnWeather.addEventListener('mouseleave', () => {
+            if (dwellTimer) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
+            fillWeather.classList.remove('active');
+            
+            if (!isSpeaking) {
+                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關";
+            }
+        });
+
+        window.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault(); 
+                if (event.repeat) return; 
+                if (!isUnlocked) {
+                    unlockAudioAndVoice();
+                    return;
+                }
+                if (isSpeaking) return;
+                if (dwellTimer) {
+                    clearTimeout(dwellTimer);
+                    dwellTimer = null;
+                }
+                btnWeather.classList.add('active-click');
+                triggerReportAction();
+            }
+        });
+    </script>
+</body>
+</html>
