@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>天氣報告系統 (溫濕度與降雨預測版)</title>
+    <title>天氣報告系統 (全方位無障礙控制版)</title>
     <style>
         body, html {
             margin: 0;
@@ -64,6 +64,7 @@
             box-sizing: border-box;
             overflow: hidden;
             transition: all 0.3s ease; 
+            -webkit-tap-highlight-color: transparent; /* 移除 iPad 點擊時的預設閃爍 */
         }
 
         .gaze-btn:hover, .gaze-btn.active-click {
@@ -117,11 +118,11 @@
 <body>
 
     <div id="unlock-screen">
-        <h1>老師請點擊螢幕<br>或 拍打 AAC 開關 (Enter)</h1>
+        <h1>老師請點擊螢幕<br>或 拍打 AAC 開關解鎖</h1>
         <p>(啟動語音及音效權限)</p>
     </div>
 
-    <div id="header">請注視按鈕 2 秒<br>或 拍打開關</div>
+    <div id="header">請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕</div>
 
     <div class="gaze-btn" id="btn-weather">
         <div class="fill-bar" id="fill-weather"></div>
@@ -171,19 +172,16 @@
 
         async function fetchWeather() {
             try {
-                // 1. 抓取即時氣溫與濕度 (rhrread)
                 const responseCurrent = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
                 const dataCurrent = await responseCurrent.json();
                 const temp = dataCurrent.temperature.data[0].value;
                 const humid = dataCurrent.humidity.data[0].value;
                 const iconIndex = dataCurrent.icon[0]; 
                 
-                // 2. 抓取本港地區天氣預報 (flw)，用來判斷會不會下雨
                 const responseForecast = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=tc');
                 const dataForecast = await responseForecast.json();
-                const forecastText = dataForecast.forecastDesc; // 預報文字
+                const forecastText = dataForecast.forecastDesc; 
                 
-                // 3. 判斷是否有雨，並加上生活提示
                 let rainHint = "";
                 if (forecastText.includes("雨")) {
                     rainHint = "預測會有雨，出門記得帶把遮啊！";
@@ -191,7 +189,6 @@
                     rainHint = "預測今日大致無雨。";
                 }
 
-                // 4. 組合成最終的語音句子
                 const textText = `今日香港，目前氣溫大約 ${temp} 度，相對濕度百分之 ${humid}。${rainHint}`;
                 const iconUrl = `https://www.weather.gov.hk/images/wxicon/pic${iconIndex}.png`;
 
@@ -219,7 +216,7 @@
                 isSpeaking = false;
                 btnWeather.classList.remove('show-icon');
                 btnWeather.classList.remove('active-click'); 
-                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關";
+                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕";
             };
 
             window.speechSynthesis.speak(utterance);
@@ -229,7 +226,12 @@
             if (isSpeaking) return; 
             isSpeaking = true; 
 
+            if (dwellTimer) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
             fillWeather.classList.remove('active');
+            
             header.innerHTML = "讀取資料中...";
             playDingSound();
             
@@ -240,6 +242,7 @@
             }, 500);
         }
 
+        // 玩法一：眼動儀 (懸停 2 秒)
         btnWeather.addEventListener('mouseenter', () => {
             if (isSpeaking) return;
             header.innerHTML = "鎖定中...";
@@ -258,23 +261,32 @@
             fillWeather.classList.remove('active');
             
             if (!isSpeaking) {
-                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關";
+                header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕";
             }
         });
 
+        // 玩法二：iPad 直接觸控 / 滑鼠直接點擊 (瞬間觸發)
+        btnWeather.addEventListener('click', () => {
+            if (!isUnlocked) return; // 確保聲音已解鎖
+            if (isSpeaking) return;
+            btnWeather.classList.add('active-click');
+            triggerReportAction();
+        });
+
+        // 玩法三：無線 Switch 鍵盤訊號 (Enter 或 Space)
         window.addEventListener('keydown', (event) => {
-            if (event.key === 'Enter') {
-                event.preventDefault(); 
+            // 兼容 Enter 鍵 和 Space 空白鍵
+            if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+                event.preventDefault(); // 防止按空白鍵時網頁往下捲動
                 if (event.repeat) return; 
+                
                 if (!isUnlocked) {
                     unlockAudioAndVoice();
                     return;
                 }
+                
                 if (isSpeaking) return;
-                if (dwellTimer) {
-                    clearTimeout(dwellTimer);
-                    dwellTimer = null;
-                }
+                
                 btnWeather.classList.add('active-click');
                 triggerReportAction();
             }
