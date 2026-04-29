@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>天氣報告系統 (全方位無障礙控制版)</title>
+    <title>天氣報告系統 (iPad Switch 完美兼容版)</title>
     <style>
         body, html {
             margin: 0;
@@ -17,6 +17,11 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
+        }
+
+        /* 讓元素在被 Switch 掃描對焦時，不要出現醜醜的藍色預設外框 */
+        :focus {
+            outline: none;
         }
 
         #unlock-screen {
@@ -38,6 +43,11 @@
 
         #unlock-screen h1 { font-size: 5vw; margin-bottom: 20px; }
         #unlock-screen p { font-size: 3vw; color: #FFD700; }
+
+        /* 當解鎖畫面被對焦時，給予視覺提示 */
+        #unlock-screen:focus {
+            box-shadow: inset 0 0 50px rgba(255, 255, 255, 0.5);
+        }
 
         #header {
             color: #FFFFFF;
@@ -64,10 +74,11 @@
             box-sizing: border-box;
             overflow: hidden;
             transition: all 0.3s ease; 
-            -webkit-tap-highlight-color: transparent; /* 移除 iPad 點擊時的預設閃爍 */
+            -webkit-tap-highlight-color: transparent; 
         }
 
-        .gaze-btn:hover, .gaze-btn.active-click {
+        /* 將 focus (鍵盤/Switch對焦) 與 hover (滑鼠/眼動儀) 綁定相同的視覺回饋 */
+        .gaze-btn:hover, .gaze-btn:focus, .gaze-btn.active-click {
             border-color: #FFFFFF; 
             box-shadow: 0 0 60px rgba(255, 255, 0, 0.8); 
             background-color: #0000CD; 
@@ -117,14 +128,14 @@
 </head>
 <body>
 
-    <div id="unlock-screen">
+    <div id="unlock-screen" tabindex="0" role="button" aria-label="點擊此處解鎖">
         <h1>老師請點擊螢幕<br>或 拍打 AAC 開關解鎖</h1>
         <p>(啟動語音及音效權限)</p>
     </div>
 
     <div id="header">請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕</div>
 
-    <div class="gaze-btn" id="btn-weather">
+    <div class="gaze-btn" id="btn-weather" tabindex="0" role="button" aria-label="報告天氣">
         <div class="fill-bar" id="fill-weather"></div>
         <div class="btn-text" id="text-weather">報告<br>天氣</div>
         <img id="weather-icon" src="" alt="天氣狀況圖標">
@@ -146,16 +157,32 @@
         const AudioContext = window.AudioContext || window.webkitAudioContext;
         const audioCtx = new AudioContext();
 
+        // 網頁載入後，自動把焦點放在解鎖畫面上，方便鍵盤/Switch 直接觸發
+        window.onload = () => {
+            unlockScreen.focus();
+        };
+
         function unlockAudioAndVoice() {
             if (isUnlocked) return;
             if (audioCtx.state === 'suspended') audioCtx.resume();
             const unlockUtterance = new SpeechSynthesisUtterance('');
             window.speechSynthesis.speak(unlockUtterance);
+            
             unlockScreen.style.display = 'none';
             isUnlocked = true;
+
+            // ★ 重要：解鎖後，立刻把焦點轉移到天氣按鈕上，讓 Switch 能繼續作用 ★
+            setTimeout(() => {
+                btnWeather.focus();
+            }, 100);
         }
 
+        // 解鎖畫面的觸發事件 (支援點擊與觸控)
         unlockScreen.addEventListener('click', unlockAudioAndVoice);
+        unlockScreen.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            unlockAudioAndVoice();
+        });
 
         function playDingSound() {
             const oscillator = audioCtx.createOscillator();
@@ -217,6 +244,9 @@
                 btnWeather.classList.remove('show-icon');
                 btnWeather.classList.remove('active-click'); 
                 header.innerHTML = "請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕";
+                
+                // 說完話後，再次確保焦點回到按鈕上
+                btnWeather.focus();
             };
 
             window.speechSynthesis.speak(utterance);
@@ -245,6 +275,9 @@
         // 玩法一：眼動儀 (懸停 2 秒)
         btnWeather.addEventListener('mouseenter', () => {
             if (isSpeaking) return;
+            // 當視線進入時，順便把系統焦點拉過來
+            btnWeather.focus(); 
+            
             header.innerHTML = "鎖定中...";
             fillWeather.classList.add('active');
 
@@ -265,19 +298,28 @@
             }
         });
 
-        // 玩法二：iPad 直接觸控 / 滑鼠直接點擊 (瞬間觸發)
+        // 玩法二：滑鼠點擊 / iPad 切換控制模擬點擊
         btnWeather.addEventListener('click', () => {
-            if (!isUnlocked) return; // 確保聲音已解鎖
+            if (!isUnlocked) return; 
+            if (isSpeaking) return;
+            btnWeather.classList.add('active-click');
+            triggerReportAction();
+        });
+        
+        // 新增 iPad 原生觸控事件，加強反應
+        btnWeather.addEventListener('touchend', (e) => {
+            e.preventDefault(); // 防止觸發雙重點擊
+            if (!isUnlocked) return; 
             if (isSpeaking) return;
             btnWeather.classList.add('active-click');
             triggerReportAction();
         });
 
-        // 玩法三：無線 Switch 鍵盤訊號 (Enter 或 Space)
-        window.addEventListener('keydown', (event) => {
-            // 兼容 Enter 鍵 和 Space 空白鍵
+        // 玩法三：無線 Switch 實體鍵盤訊號 (Enter 或 Space)
+        // 改綁定在 document 上，確保無論焦點在哪都能攔截到訊號
+        document.addEventListener('keydown', (event) => {
             if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
-                event.preventDefault(); // 防止按空白鍵時網頁往下捲動
+                event.preventDefault(); 
                 if (event.repeat) return; 
                 
                 if (!isUnlocked) {
