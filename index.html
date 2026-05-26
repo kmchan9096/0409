@@ -1,303 +1,392 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh-HK">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>互動天氣報告 - 彈性時間版</title>
+    <title>天氣報告系統 (可調注視時間版)</title>
     <style>
-        :root {
-            --bg-color: #000;
-            --btn-color: #333;
-            --text-color: #FFD700;
-            --highlight: #00FF00;
-            --focus-border: #FF4500;
-        }
-
-        body {
+        body, html {
             margin: 0;
-            padding: 20px;
-            background-color: var(--bg-color);
-            color: #FFF;
-            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            font-family: "Microsoft JhengHei", "PingFang HK", sans-serif;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
-            align-items: center;
-            height: 100vh;
-            box-sizing: border-box;
-        }
-
-        /* 控制面板區域 */
-        .controls-wrapper {
-            width: 100%;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-            padding: 0 2.5%;
-            box-sizing: border-box;
-        }
-
-        .controls {
-            display: flex;
-            gap: 15px;
-        }
-
-        .time-controls {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: #222;
-            padding: 10px 20px;
-            border-radius: 10px;
-            border: 2px solid #555;
-        }
-
-        .time-label {
-            font-size: 1.2rem;
-            color: #FFF;
-            font-weight: bold;
-        }
-
-        .mode-btn, .time-btn {
-            padding: 12px 24px;
-            font-size: 1.3rem;
-            cursor: pointer;
-            background: #444;
-            color: white;
-            border: 4px solid #888;
-            border-radius: 10px;
-            font-weight: bold;
-        }
-
-        /* 啟用狀態的樣式 */
-        .mode-btn.active {
-            background: #B22222;
-            border-color: #FF4500;
-        }
-
-        .time-btn.active {
-            background: #006400;
-            border-color: #00FF00;
-        }
-
-        /* 主按鈕區域 */
-        .container {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 40px;
-            width: 95%;
-            flex-grow: 1;
-        }
-
-        .weather-btn {
-            position: relative;
-            background-color: var(--btn-color);
-            border: 12px solid #FFF;
-            border-radius: 40px;
-            color: #FFF;
-            font-size: 5rem;
-            font-weight: bold;
-            cursor: pointer;
-            display: flex;
             justify-content: center;
             align-items: center;
-            transition: all 0.3s;
-            overflow: hidden;
+        }
+
+        :focus {
             outline: none;
         }
 
-        .weather-btn:focus {
-            border-color: var(--focus-border);
-            background-color: #444;
+        /* --- 新增：左上方老師控制區樣式 --- */
+        #teacher-controls {
+            position: absolute;
+            top: 2vh;
+            left: 2vw;
+            z-index: 50;
+            background-color: #111111;
+            padding: 12px 20px;
+            border-radius: 15px;
+            border: 3px solid #555555;
+            color: #FFFFFF;
+            font-size: 1.8vw;
+            display: flex;
+            align-items: center;
+            box-shadow: 0 4px 15px rgba(255,255,255,0.1);
         }
 
-        .weather-btn.triggered {
-            border-color: var(--highlight);
-            transform: scale(0.95);
+        #time-selector {
+            font-size: 1.8vw;
+            padding: 5px 15px;
+            background-color: #333333;
+            color: #FFFF00; /* 黃字突顯選項 */
+            border: 2px solid #777777;
+            border-radius: 8px;
+            margin-left: 15px;
+            cursor: pointer;
+            font-weight: bold;
         }
 
-        /* 懸停進度條 */
-        .progress-bar {
+        #unlock-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #001f3f; 
+            color: #FFFFFF;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        #unlock-screen h1 { font-size: 5vw; margin-bottom: 20px; }
+        #unlock-screen p { font-size: 3vw; color: #FFD700; }
+
+        #unlock-screen:focus {
+            box-shadow: inset 0 0 50px rgba(255, 255, 255, 0.5);
+        }
+
+        #header {
+            color: #FFFFFF;
+            font-size: 3.5vw;
+            margin-bottom: 5vh;
+            height: 10vh;
+            display: flex;
+            align-items: center;
+            text-align: center;
+            line-height: 1.5;
+        }
+
+        .gaze-btn {
+            position: relative;
+            width: 50vw;
+            height: 50vh;
+            background-color: #0000FF; 
+            border: 20px solid #FFFF00; 
+            border-radius: 50px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            box-sizing: border-box;
+            overflow: hidden;
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s; 
+            -webkit-tap-highlight-color: transparent; 
+        }
+
+        .gaze-btn:hover, .gaze-btn:focus, .gaze-btn.active-click {
+            border-color: #FFFFFF; 
+            box-shadow: 0 0 60px rgba(255, 255, 0, 0.8); 
+            background-color: #0000CD; 
+        }
+
+        .btn-text {
+            color: #FFFF00; 
+            font-size: 10vw;
+            font-weight: bold;
+            text-align: center;
+            z-index: 10;
+            line-height: 1.2;
+            transition: color 0.3s;
+        }
+
+        .fill-bar {
             position: absolute;
             bottom: 0;
             left: 0;
-            height: 30px;
-            background-color: var(--highlight);
-            width: 0%;
-            display: none;
+            width: 100%;
+            height: 0%;
+            background-color: rgba(255, 0, 0, 0.6); 
+            z-index: 1;
+            /* 動態 transition 將由 JavaScript 控制 */
         }
 
-        #status-display {
-            margin: 15px 0;
-            font-size: 3rem;
-            color: var(--highlight);
-            height: 4rem;
-            text-align: center;
+        .fill-bar.active {
+            height: 100%;
         }
+
+        #weather-icon {
+            display: none; 
+            position: absolute;
+            top: 10%;
+            left: 10%;
+            width: 80%;
+            height: 80%;
+            z-index: 20; 
+            border-radius: 30px;
+            object-fit: contain; 
+        }
+
+        .gaze-btn.show-icon #weather-icon { display: block; }
+        .gaze-btn.show-icon .btn-text { visibility: hidden; }
+        .gaze-btn.show-icon .fill-bar { opacity: 0; }
     </style>
 </head>
 <body>
 
-    <div class="controls-wrapper">
-        <div class="time-controls">
-            <span class="time-label">👀 注視時間：</span>
-            <button class="time-btn active" data-time="1000">1秒</button>
-            <button class="time-btn" data-time="2000">2秒</button>
-            <button class="time-btn" data-time="3000">3秒</button>
-        </div>
-
-        <div class="controls">
-            <button id="eyeMode" class="mode-btn active">👀 眼動模式 (懸停)</button>
-            <button id="switchMode" class="mode-btn">🔘 AAC 拍掣 (Enter 鍵)</button>
-        </div>
+    <div id="teacher-controls">
+        <label for="time-selector">老師設定 - 注視時間：</label>
+        <select id="time-selector">
+            <option value="1000">1 秒 (快速)</option>
+            <option value="2000" selected>2 秒 (預設)</option>
+            <option value="3000">3 秒 (慢速)</option>
+        </select>
     </div>
 
-    <div id="status-display">請報告天氣</div>
+    <div id="unlock-screen" tabindex="0" role="button" aria-label="點擊此處解鎖">
+        <h1>老師請點擊螢幕<br>或 拍打 AAC 開關解鎖</h1>
+        <p>(啟動語音及音效權限)</p>
+    </div>
 
-    <div class="container">
-        <div class="weather-btn" tabindex="0" data-weather="今日香港天氣晴朗">
-            ☀️ 晴天
-            <div class="progress-bar"></div>
-        </div>
-        <div class="weather-btn" tabindex="0" data-weather="今日香港有雨">
-            🌧️ 下雨
-            <div class="progress-bar"></div>
-        </div>
-        <div class="weather-btn" tabindex="0" data-weather="今日香港多雲">
-            ☁️ 多雲
-            <div class="progress-bar"></div>
-        </div>
-        <div class="weather-btn" tabindex="0" data-weather="今日香港天氣寒冷">
-            ❄️ 寒冷
-            <div class="progress-bar"></div>
-        </div>
+    <div id="header">請注視按鈕 2 秒<br>或 拍打開關 / 點擊螢幕</div>
+
+    <div class="gaze-btn" id="btn-weather" tabindex="0" role="button" aria-label="報告天氣">
+        <div class="fill-bar" id="fill-weather"></div>
+        <div class="btn-text" id="text-weather">報告<br>天氣</div>
+        <img id="weather-icon" src="" alt="天氣狀況圖標">
     </div>
 
     <script>
-        let currentMode = 'eye'; 
-        let isSpeaking = false;
-        let dwellTimer;
-        let currentDwellTime = 1000; // 預設 1 秒 (1000 毫秒)
-        
-        const buttons = document.querySelectorAll('.weather-btn');
-        const statusDisplay = document.getElementById('status-display');
-        const eyeBtn = document.getElementById('eyeMode');
-        const switchBtn = document.getElementById('switchMode');
-        const timeButtons = document.querySelectorAll('.time-btn');
+        const btnWeather = document.getElementById('btn-weather');
+        const fillWeather = document.getElementById('fill-weather');
+        const header = document.getElementById('header');
+        const weatherIcon = document.getElementById('weather-icon');
+        const unlockScreen = document.getElementById('unlock-screen');
+        const timeSelector = document.getElementById('time-selector');
 
-        // --- 注視時間切換邏輯 ---
-        timeButtons.forEach(tBtn => {
-            tBtn.onclick = () => {
-                // 移除其他時間按鈕的 active 狀態
-                timeButtons.forEach(b => b.classList.remove('active'));
-                // 設目前按鈕為 active
-                tBtn.classList.add('active');
-                // 更新時間數值
-                currentDwellTime = parseInt(tBtn.getAttribute('data-time'));
-                
-                // 重置所有進度條
-                resetUI(currentMode === 'eye');
-            };
+        // 改為變數，預設 2000 毫秒 (2秒)
+        let dwellTime = 2000; 
+        let dwellTimer = null;
+        let isSpeaking = false;
+        let isUnlocked = false; 
+        let defaultIconUrl = 'https://www.weather.gov.hk/images/wxicon/pic60.png';
+
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        window.onload = () => {
+            unlockScreen.focus();
+        };
+
+        // 監聽老師切換時間的動作
+        timeSelector.addEventListener('change', (e) => {
+            dwellTime = parseInt(e.target.value);
+            // 更新提示文字中的秒數
+            if (!isSpeaking) {
+                header.innerHTML = `請注視按鈕 ${dwellTime/1000} 秒<br>或 拍打開關 / 點擊螢幕`;
+            }
+            // 讓選擇器失去焦點，避免影響學生的 Switch 控制
+            timeSelector.blur();
+            if (isUnlocked) btnWeather.focus();
         });
 
-        // --- 運作模式切換邏輯 ---
-        eyeBtn.onclick = () => {
-            currentMode = 'eye';
-            eyeBtn.classList.add('active');
-            switchBtn.classList.remove('active');
-            resetUI(true);
-        };
+        function unlockAudioAndVoice() {
+            if (isUnlocked) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const unlockUtterance = new SpeechSynthesisUtterance('');
+            window.speechSynthesis.speak(unlockUtterance);
+            
+            unlockScreen.style.display = 'none';
+            isUnlocked = true;
 
-        switchBtn.onclick = () => {
-            currentMode = 'switch';
-            switchBtn.classList.add('active');
-            eyeBtn.classList.remove('active');
-            resetUI(false);
-            buttons[0].focus(); // 預設聚焦第一個
-        };
+            // 根據設定更新主畫面提示
+            header.innerHTML = `請注視按鈕 ${dwellTime/1000} 秒<br>或 拍打開關 / 點擊螢幕`;
 
-        function resetUI(isEyeMode) {
-            document.querySelectorAll('.progress-bar').forEach(bar => {
-                bar.style.display = isEyeMode ? 'block' : 'none';
-                bar.style.transition = 'none';
-                bar.style.width = '0%';
-            });
-            clearTimeout(dwellTimer);
-            window.speechSynthesis.cancel();
-            isSpeaking = false;
+            setTimeout(() => {
+                btnWeather.focus();
+            }, 100);
         }
 
-        // 初始化顯示
-        resetUI(true);
+        unlockScreen.addEventListener('click', unlockAudioAndVoice);
+        unlockScreen.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            unlockAudioAndVoice();
+        });
 
-        // --- AAC 拍掣監聽 (Enter 鍵) ---
-        window.addEventListener('keydown', (e) => {
-            if (currentMode === 'switch' && e.key === 'Enter' && !isSpeaking) {
-                const focusedBtn = document.activeElement;
-                if (focusedBtn && focusedBtn.classList.contains('weather-btn')) {
-                    const text = focusedBtn.getAttribute('data-weather');
-                    triggerReport(focusedBtn, text);
+        function playDingSound() {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        }
+
+        async function fetchWeather() {
+            try {
+                const responseCurrent = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
+                const dataCurrent = await responseCurrent.json();
+                const temp = dataCurrent.temperature.data[0].value;
+                const humid = dataCurrent.humidity.data[0].value;
+                const iconIndex = dataCurrent.icon[0]; 
+                
+                const responseForecast = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=flw&lang=tc');
+                const dataForecast = await responseForecast.json();
+                const forecastText = dataForecast.forecastDesc; 
+                
+                let rainHint = "";
+                if (forecastText.includes("雨")) {
+                    rainHint = "預測會有雨，出門記得帶把遮啊！";
+                } else {
+                    rainHint = "預測今日大致無雨。";
                 }
+
+                const textText = `今日香港，目前氣溫大約 ${temp} 度，相對濕度百分之 ${humid}。${rainHint}`;
+                const iconUrl = `https://www.weather.gov.hk/images/wxicon/pic${iconIndex}.png`;
+
+                return { text: textText, icon: iconUrl };
+            } catch (error) {
+                console.error("API 錯誤", error);
+                return { text: "無法取得天文台資料，請檢查網絡。", icon: defaultIconUrl };
             }
-        });
+        }
 
-        // --- 滑鼠與眼動懸停邏輯 ---
-        buttons.forEach(btn => {
-            const progressBar = btn.querySelector('.progress-bar');
-            const weatherText = btn.getAttribute('data-weather');
-
-            btn.addEventListener('mouseenter', () => {
-                if (currentMode === 'eye' && !isSpeaking) {
-                    // 根據老師設定的時間，動態調整進度條動畫速度
-                    progressBar.style.transition = `width ${currentDwellTime / 1000}s linear`;
-                    progressBar.style.width = '100%';
-                    
-                    dwellTimer = setTimeout(() => {
-                        triggerReport(btn, weatherText);
-                    }, currentDwellTime);
-                }
-            });
-
-            btn.addEventListener('mouseleave', () => {
-                if (currentMode === 'eye') {
-                    clearTimeout(dwellTimer);
-                    progressBar.style.transition = 'none';
-                    progressBar.style.width = '0%';
-                }
-            });
-
-            btn.addEventListener('click', () => {
-                if (currentMode === 'switch' && !isSpeaking) {
-                    triggerReport(btn, weatherText);
-                }
-            });
-        });
-
-        // --- 語音核心功能 ---
-        function triggerReport(element, text) {
+        function speak(text, iconUrl) {
+            window.speechSynthesis.cancel(); 
             isSpeaking = true;
-            statusDisplay.innerText = text;
-            element.classList.add('triggered');
+            header.innerHTML = "正在報告..."; 
+
+            weatherIcon.src = iconUrl;
+            btnWeather.classList.add('show-icon'); 
 
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'zh-HK';
-            utterance.rate = 0.7;
+            utterance.rate = 0.8; 
+            utterance.pitch = 1.0;
 
-            utterance.onend = () => {
+            utterance.onend = function() {
                 isSpeaking = false;
-                element.classList.remove('triggered');
-                statusDisplay.innerText = "報告完畢，請選擇下一個";
-                
-                const bar = element.querySelector('.progress-bar');
-                if (bar) {
-                    bar.style.transition = 'none';
-                    bar.style.width = '0%';
-                }
+                btnWeather.classList.remove('show-icon');
+                btnWeather.classList.remove('active-click'); 
+                header.innerHTML = `請注視按鈕 ${dwellTime/1000} 秒<br>或 拍打開關 / 點擊螢幕`;
+                btnWeather.focus();
             };
 
-            window.speechSynthesis.cancel();
             window.speechSynthesis.speak(utterance);
         }
+
+        async function triggerReportAction() {
+            if (isSpeaking) return; 
+            isSpeaking = true; 
+
+            if (dwellTimer) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
+            // 取消動畫並瞬間歸零
+            fillWeather.style.transition = 'none';
+            fillWeather.classList.remove('active');
+            
+            header.innerHTML = "讀取資料中...";
+            playDingSound();
+            
+            const { text, icon } = await fetchWeather();
+            
+            setTimeout(() => {
+                speak(text, icon);
+            }, 500);
+        }
+
+        // 玩法一：眼動儀 (懸停時間改為動態變數)
+        btnWeather.addEventListener('mouseenter', () => {
+            if (isSpeaking) return;
+            btnWeather.focus(); 
+            
+            header.innerHTML = "鎖定中...";
+            
+            // 依據老師設定的時間，動態調整進度條上升速度
+            fillWeather.style.transition = `height ${dwellTime}ms linear`;
+            fillWeather.classList.add('active');
+
+            dwellTimer = setTimeout(() => {
+                triggerReportAction();
+            }, dwellTime);
+        });
+
+        btnWeather.addEventListener('mouseleave', () => {
+            if (dwellTimer) {
+                clearTimeout(dwellTimer);
+                dwellTimer = null;
+            }
+            // 視線離開時，重置動畫速度，讓紅色進度條瞬間消失歸零 (不會慢慢倒退)
+            fillWeather.style.transition = 'none';
+            fillWeather.classList.remove('active');
+            
+            if (!isSpeaking) {
+                header.innerHTML = `請注視按鈕 ${dwellTime/1000} 秒<br>或 拍打開關 / 點擊螢幕`;
+            }
+        });
+
+        // 玩法二：滑鼠點擊 / iPad 直接觸控
+        btnWeather.addEventListener('click', () => {
+            if (!isUnlocked) return; 
+            if (isSpeaking) return;
+            btnWeather.classList.add('active-click');
+            triggerReportAction();
+        });
+        
+        btnWeather.addEventListener('touchend', (e) => {
+            e.preventDefault(); 
+            if (!isUnlocked) return; 
+            if (isSpeaking) return;
+            btnWeather.classList.add('active-click');
+            triggerReportAction();
+        });
+
+        // 玩法三：無線 Switch (Enter / Space)
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+                // 如果目前正在選擇下拉選單，則不攔截 Enter 鍵，方便老師操作
+                if (document.activeElement === timeSelector) return;
+
+                event.preventDefault(); 
+                if (event.repeat) return; 
+                
+                if (!isUnlocked) {
+                    unlockAudioAndVoice();
+                    return;
+                }
+                
+                if (isSpeaking) return;
+                
+                btnWeather.classList.add('active-click');
+                triggerReportAction();
+            }
+        });
     </script>
 </body>
 </html>
